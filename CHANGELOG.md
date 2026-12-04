@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `mock/wait/http_request` and `mock/wait/dataplane/http_request`: a wait that
+  runs out because the system under test never called is now a failure of the
+  SUT (`MockCallTimeoutError`, `error_origin: sut`, code `MOCK_CALL_TIMEOUT`),
+  not an engine fault. It was a bare `RuntimeError`, which the runner classifies
+  as `ENGINE_FAULT`, so a product that never negotiated the offer read as "the
+  Test Suite broke". The message now starts "The system under test did not call
+  within <n> s" (naming the engine connector's data plane and the asset for the
+  dataplane wait) and keeps the old "Timed out after <n>s waiting for <METHOD>
+  <path>" sentence after it, which readers of stored traces parse. Its context
+  carries the expected call, the timeout and the number of refused calls. A wait
+  with no `CallbackManager` is still an engine fault.
+
 ## [1.0.0a25] - 2026-11-27
 
 ### Fixed

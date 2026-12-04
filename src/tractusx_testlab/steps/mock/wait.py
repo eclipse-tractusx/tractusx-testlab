@@ -94,7 +94,8 @@ class WaitForCallStep(BaseStep[WaitForCallParams, InboundCallOutput]):
     fresh ``step_waiting``. ``elapsed_ms`` counts only the time spent waiting.
 
     Raises:
-        RuntimeError: If no ``CallbackManager`` is available or the wait times out.
+        RuntimeError: If no ``CallbackManager`` is available (an engine fault).
+        MockCallTimeoutError: If the system under test did not call in time.
         MockCallRefusedError: If the call the wait was for was refused.
     """
 
@@ -141,7 +142,12 @@ class WaitForCallStep(BaseStep[WaitForCallParams, InboundCallOutput]):
         elapsed_ms = round(waited_s * 1000)
 
         if result.timed_out:
-            raise RuntimeError(_timed_out(manager, timeout, method, key_path))
+            raise MockCallTimeoutError(
+                listener,
+                timeout,
+                _timed_out(manager, timeout, method, key_path),
+                _refused(manager, key_path, method),
+            )
         if result.refused is not None:
             # A call did come, and was turned away: the exchange is recorded as it went.
             context.report_received(definition.uses, definition.id, listener, result, elapsed_ms)
@@ -226,6 +232,43 @@ class MockCallRefusedError(ExecutionError):
         }
 
 
+class MockCallTimeoutError(ExecutionError):
+    """The system under test did not make the call the wait was for in time.
+
+    A result about the system under test, like :class:`MockCallRefusedError`:
+    the Test Suite listened for the whole timeout and nothing it accepts
+    arrived. It used to be a bare ``RuntimeError``, which the runner classifies
+    as an engine fault, so a SUT that never called read as "the Test Suite
+    broke" (``ENGINE_FAULT (engine): Timed out after …``).
+
+    The message keeps the old ``Timed out after <n>s waiting for <METHOD>
+    <path>`` sentence after its own first one: readers of stored traces parse it.
+    """
+
+    code = "MOCK_CALL_TIMEOUT"
+
+    def __init__(self, listener: Listener, timeout: float, detail: str, refused: int) -> None:
+        through = (
+            f" through the engine connector's data plane (asset {listener.offer.asset_id})"
+            if listener.via == "dataplane" and listener.offer is not None
+            else ""
+        )
+        super().__init__(
+            f"The system under test did not call{through} within {timeout:g} s. {detail}"
+        )
+        self.diagnostics = {
+            "expected": {"method": listener.method, "path": listener.path},
+            "timeout_s": timeout,
+            "refused_calls": refused,
+        }
+
+
+def _refused(manager: Any, path: str, method: str) -> int:
+    """How many calls the mock turned away during the wait — 0 when the manager cannot say."""
+    refused = manager.refused(path, method) if hasattr(manager, "refused") else 0
+    return refused if isinstance(refused, int) else 0
+
+
 def _timed_out(manager: Any, timeout: float, method: str, path: str) -> str:
     """Why the wait failed — including calls that arrived and were turned away.
 
@@ -235,8 +278,8 @@ def _timed_out(manager: Any, timeout: float, method: str, path: str) -> str:
     network problem instead.
     """
     message = f"Timed out after {timeout}s waiting for {method} {declared(path)}"
-    refused = manager.refused(path, method) if hasattr(manager, "refused") else 0
-    if isinstance(refused, int) and refused > 0:
+    refused = _refused(manager, path, method)
+    if refused > 0:
         message += (
             f"; {refused} call(s) reached the mock without the key the connector "
             "adds and were refused — the call has to go through the engine "

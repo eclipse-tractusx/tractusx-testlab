@@ -45,6 +45,7 @@ from tractusx_testlab.server.mock_registry import (
 from tractusx_testlab.steps.http.request import HttpRequestStep
 from tractusx_testlab.steps.mock.api import MockEndpointStep
 from tractusx_testlab.steps.mock.wait import (
+    MockCallTimeoutError,
     WaitForCallParams,
     WaitForCallStep,
     WaitForDataplaneCallParams,
@@ -251,7 +252,7 @@ class TestWaitForCall:
             {"path": _PATH}, context, _definition("mock/api")
         )
 
-        with pytest.raises(RuntimeError, match="Timed out"):
+        with pytest.raises(MockCallTimeoutError, match="Timed out"):
             await WaitForCallStep().invoke(
                 {"mock": registered.value["mock"], "timeout_s": 0.01},
                 context,
@@ -413,7 +414,7 @@ class TestTheStepsSayWhereToCall:
             {"path": _PATH}, context, _definition("mock/api")
         )
 
-        with pytest.raises(RuntimeError, match="Timed out"):
+        with pytest.raises(MockCallTimeoutError, match="Timed out"):
             await WaitForCallStep().invoke(
                 {"mock": registered.value["mock"], "timeout_s": 0.01},
                 context,
