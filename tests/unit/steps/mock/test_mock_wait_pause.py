@@ -40,7 +40,7 @@ from tractusx_testlab.server.callbacks import CallbackManager
 from tractusx_testlab.server.inbound.run_scope import scoped
 from tractusx_testlab.server.mock_registry import clear_mocks, set_callback_manager
 from tractusx_testlab.steps.mock.api import MockEndpointStep
-from tractusx_testlab.steps.mock.wait import WaitForCallStep
+from tractusx_testlab.steps.mock.wait import MockCallTimeoutError, WaitForCallStep
 
 _PATH = "/companycertificate/push"
 
@@ -154,7 +154,7 @@ class TestAPauseDuringTheWait:
         assert not wait.done()
 
         jobs.resume(context.job.job_id)
-        with pytest.raises(RuntimeError, match="Timed out"):
+        with pytest.raises(MockCallTimeoutError, match="Timed out"):
             await asyncio.wait_for(wait, 1)
 
     @pytest.mark.asyncio

@@ -74,6 +74,7 @@ from tractusx_testlab.steps.connector.provision.mock_asset import (
 from tractusx_testlab.steps.mock.api import MockEndpointStep
 from tractusx_testlab.steps.mock.wait import (
     MockCallRefusedError,
+    MockCallTimeoutError,
     WaitForCallStep,
     WaitForDataplaneCallStep,
 )
@@ -454,7 +455,9 @@ class TestTheWait:
         manager.refuse(_KEY, "POST")
         manager.refuse(_KEY, "POST")
 
-        with pytest.raises(RuntimeError, match=r"2 call\(s\) reached the mock without the key"):
+        with pytest.raises(
+            MockCallTimeoutError, match=r"2 call\(s\) reached the mock without the key"
+        ):
             await WaitForCallStep().invoke(
                 {"mock": registered["mock"], "timeout_s": 0.01},
                 context,
@@ -466,7 +469,7 @@ class TestTheWait:
         set_callback_manager(CallbackManager())
         registered = await _register(context)
 
-        with pytest.raises(RuntimeError) as raised:
+        with pytest.raises(MockCallTimeoutError) as raised:
             await WaitForCallStep().invoke(
                 {"mock": registered["mock"], "timeout_s": 0.01},
                 context,
